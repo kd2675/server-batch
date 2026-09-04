@@ -39,8 +39,8 @@ public class FeignClientsConfig {
 
     @Bean
     public Request.Options serverCloudRequestOptions() {
-        // Gateway 특성상 빠른 응답 기대
-        return new Request.Options(1000 * 10, TimeUnit.MILLISECONDS, 1000 * 15, TimeUnit.MILLISECONDS, true);
+        // Selenium 구매·영수증 검증이 완료될 때까지 동기 응답을 기다린다.
+        return new Request.Options(1000 * 10, TimeUnit.MILLISECONDS, 1000 * 60, TimeUnit.MILLISECONDS, true);
     }
 
     @Bean
