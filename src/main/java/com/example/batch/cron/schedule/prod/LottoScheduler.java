@@ -34,6 +34,15 @@ public class LottoScheduler {
         }
     }
 
+    @Scheduled(cron = "0 45 17 * * FRI", zone = "Asia/Seoul")
+    public void buyPension() throws Exception {
+        if (ServerTypeUtils.isProd()) {
+            BatchServiceRequest request = BatchServiceRequest.buyPension();
+
+            serverCloudService.service(request);
+        }
+    }
+
     @Scheduled(cron = "0 0 10 * * SUN", zone = "Asia/Seoul")
     public void check() throws Exception {
         // add parameters as needed
