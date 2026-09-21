@@ -43,6 +43,14 @@ public class LottoScheduler {
         }
     }
 
+    // 목요일 추첨 결과를 다음 날 오전에 확인한다.
+    @Scheduled(cron = "0 5 10 * * FRI", zone = "Asia/Seoul")
+    public void checkPension() throws Exception {
+        if (ServerTypeUtils.isProd()) {
+            serverCloudService.service(BatchServiceRequest.checkPension());
+        }
+    }
+
     @Scheduled(cron = "0 0 10 * * SUN", zone = "Asia/Seoul")
     public void check() throws Exception {
         // add parameters as needed
