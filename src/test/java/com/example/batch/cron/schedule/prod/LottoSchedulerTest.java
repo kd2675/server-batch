@@ -21,7 +21,7 @@ class LottoSchedulerTest {
             verifyNoInteractions(gateway);
             profiles.when(ServerTypeUtils::isProd).thenReturn(true);
             scheduler.checkPension();
-            verify(gateway).service(argThat(request -> request.getJobType().equals("checkPension")));
+            verify(gateway).serviceScheduled(argThat(request -> request.getJobType().equals("checkPension")));
             verifyNoMoreInteractions(gateway);
         }
     }

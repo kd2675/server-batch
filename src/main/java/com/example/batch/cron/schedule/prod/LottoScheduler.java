@@ -20,7 +20,7 @@ public class LottoScheduler {
         if (ServerTypeUtils.isProd()) {
             BatchServiceRequest request = BatchServiceRequest.account();
 
-            serverCloudService.service(request);
+            serverCloudService.serviceScheduled(request);
         }
     }
 
@@ -30,7 +30,7 @@ public class LottoScheduler {
         if (ServerTypeUtils.isProd()) {
             BatchServiceRequest request = BatchServiceRequest.buy();
 
-            serverCloudService.service(request);
+            serverCloudService.serviceScheduled(request);
         }
     }
 
@@ -39,7 +39,7 @@ public class LottoScheduler {
         if (ServerTypeUtils.isProd()) {
             BatchServiceRequest request = BatchServiceRequest.buyPension();
 
-            serverCloudService.service(request);
+            serverCloudService.serviceScheduled(request);
         }
     }
 
@@ -47,7 +47,7 @@ public class LottoScheduler {
     @Scheduled(cron = "0 5 10 * * FRI", zone = "Asia/Seoul")
     public void checkPension() throws Exception {
         if (ServerTypeUtils.isProd()) {
-            serverCloudService.service(BatchServiceRequest.checkPension());
+            serverCloudService.serviceScheduled(BatchServiceRequest.checkPension());
         }
     }
 
@@ -57,7 +57,7 @@ public class LottoScheduler {
         if (ServerTypeUtils.isProd()) {
             BatchServiceRequest request = BatchServiceRequest.check();
 
-            serverCloudService.service(request);
+            serverCloudService.serviceScheduled(request);
         }
     }
 }

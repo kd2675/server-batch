@@ -1,165 +1,98 @@
 package com.example.batch.feign.service;
 
 import com.example.batch.feign.client.ServerCloudClient;
-import org.example.core.request.BatchExecuteRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.example.core.request.BatchExecuteRequest;
 import org.example.core.request.BatchServiceRequest;
 import org.example.core.request.Priority;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 
-@Service
 @Slf4j
+@Service
 public class ServerCloudService {
+    private static final String SOURCE = "server-batch";
+
     private final ServerCloudClient serverCloudClient;
-    private final Executor serverCloudTaskExecutor;
+    private final Executor dispatchExecutor;
+    private final Executor synchronousExecutor;
 
     public ServerCloudService(ServerCloudClient serverCloudClient,
-                              @Qualifier("serverCloudTaskExecutor") Executor serverCloudTaskExecutor) {
+                              @Qualifier("serverCloudTaskExecutor") Executor dispatchExecutor,
+                              @Qualifier("serverCloudSynchronousExecutor") Executor synchronousExecutor) {
         this.serverCloudClient = serverCloudClient;
-        this.serverCloudTaskExecutor = serverCloudTaskExecutor;
+        this.dispatchExecutor = dispatchExecutor;
+        this.synchronousExecutor = synchronousExecutor;
     }
 
-    /**
-     * 비동기 배치 실행
-     */
     public void executeAsync(BatchExecuteRequest request) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                var response = serverCloudClient.executeAsync(request, "server-batch");
-
-                if (response.getStatusCode().is2xxSuccessful()) {
-                    Map<String, Object> result = response.getBody();
-                    if (response.getStatusCode() == HttpStatus.ACCEPTED) {
-                        log.info("Gateway를 통한 {} 배치 실행 요청 접수: {}", request.getJobType(), result);
-                    } else {
-                        log.info("Gateway를 통한 {} 배치 실행 건너뜀: {}", request.getJobType(), result);
-                    }
-
-//                    // 요청 ID가 있으면 상태 추적 시작
-//                    if (result != null && result.containsKey("requestId")) {
-//                        String requestId = (String) result.get("requestId");
-//                        trackBatchStatus(requestId, request.getJobType());
-//                    }
-
-                } else {
-                    log.error("Gateway를 통한 {} 배치 실행 실패: {}", request.getJobType(), response.getStatusCode());
-                }
-
-            } catch (Exception e) {
-                log.error("Gateway를 통한 {} 배치 실행 중 오류 발생", request.getJobType(), e);
-            }
-        }, serverCloudTaskExecutor);
+        if (request.getRunKey() == null && request.getRequestTime() != null) {
+            boolean newsCollection = "insNewsJob".equals(request.getJobType()) || "insRssNewsJob".equals(request.getJobType());
+            ChronoUnit precision = newsCollection ? ChronoUnit.MINUTES : ChronoUnit.SECONDS;
+            request.setRunKey(scheduleKey(request.getRequestTime(), precision));
+        }
+        submit(dispatchExecutor, request.getJobType(), request.getRunKey(),
+                () -> serverCloudClient.executeAsync(request, SOURCE));
     }
 
     public void execute(BatchExecuteRequest request) {
-        var response = serverCloudClient.execute(request, "server-batch");
-        if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new IllegalStateException(
-                    "Gateway를 통한 " + request.getJobType() + " 배치 실행 실패: " + response.getStatusCode());
-        }
-
-        Map<String, Object> result = response.getBody();
-        log.info("Gateway를 통한 {} 배치 실행 완료: {}", request.getJobType(), result);
+        inspect(request.getJobType(), request.getRunKey(), serverCloudClient.execute(request, SOURCE));
     }
 
     public void serviceAsync(BatchServiceRequest request) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                var response = serverCloudClient.serviceAsync(request, "server-batch");
-
-                if (response.getStatusCode().is2xxSuccessful()) {
-                    Map<String, Object> result = response.getBody();
-                    log.info("Gateway를 통한 {} 배치 실행 성공: {}", request.getJobType(), result);
-
-//                    // 요청 ID가 있으면 상태 추적 시작
-//                    if (result != null && result.containsKey("requestId")) {
-//                        String requestId = (String) result.get("requestId");
-//                        trackBatchStatus(requestId, request.getJobType());
-//                    }
-
-                } else {
-                    log.error("Gateway를 통한 {} 배치 실행 실패: {}", request.getJobType(), response.getStatusCode());
-                }
-
-            } catch (Exception e) {
-                log.error("Gateway를 통한 {} 배치 실행 중 오류 발생", request.getJobType(), e);
-            }
-        }, serverCloudTaskExecutor);
+        if (request.getRunKey() == null && request.getRequestTime() != null) {
+            request.setRunKey(scheduleKey(request.getRequestTime(), ChronoUnit.SECONDS));
+        }
+        submit(dispatchExecutor, request.getJobType(), request.getRunKey(),
+                () -> serverCloudClient.serviceAsync(request, SOURCE));
     }
 
     public void service(BatchServiceRequest request) {
-        var response = serverCloudClient.service(request, "server-batch");
-        if (!response.getStatusCode().is2xxSuccessful()) {
-            throw new IllegalStateException(
-                    "Gateway를 통한 " + request.getJobType() + " 배치 실행 실패: " + response.getStatusCode());
-        }
-
-        Map<String, Object> result = response.getBody();
-        log.info("Gateway를 통한 {} 배치 실행 성공: {}", request.getJobType(), result);
+        inspect(request.getJobType(), request.getRunKey(), serverCloudClient.service(request, SOURCE));
     }
 
-    /**
-     * 배치 상태 추적
-     */
-    private void trackBatchStatus(String requestId, String jobType) {
-        CompletableFuture.runAsync(() -> {
-            int maxAttempts = 10;
-            int attempt = 0;
-
-            while (attempt < maxAttempts) {
-                try {
-                    Thread.sleep(30000); // 30초 대기
-
-                    var response = serverCloudClient.getBatchStatus(requestId, "full");
-
-                    if (response.getStatusCode().is2xxSuccessful()) {
-                        Map<String, Object> status = response.getBody();
-                        if (status != null) {
-                            String currentStatus = (String) status.get("status");
-                            log.info("{} 배치 상태 ({}): {}", jobType, requestId, currentStatus);
-
-                            if ("COMPLETED".equals(currentStatus) || "FAILED".equals(currentStatus)) {
-                                break;
-                            }
-                        }
-                    }
-
-                    attempt++;
-
-                } catch (Exception e) {
-                    log.error("배치 상태 추적 중 오류: {}", requestId, e);
-                    break;
-                }
-            }
-        }, serverCloudTaskExecutor);
+    public void serviceScheduled(BatchServiceRequest request) {
+        submit(synchronousExecutor, request.getJobType(), request.getRunKey(),
+                () -> serverCloudClient.service(request, SOURCE));
     }
 
-    /**
-     * 장시간 실행 작업 체크
-     */
-    private boolean isLongRunningJob(Map<String, Object> job) {
+    private String scheduleKey(LocalDateTime time, ChronoUnit precision) {
+        return "cron:" + time.truncatedTo(precision);
+    }
+
+    private void submit(Executor executor, String job, String runKey,
+                        Supplier<ResponseEntity<Map<String, Object>>> request) {
         try {
-            String startTimeStr = (String) job.get("startTime");
-            if (startTimeStr != null) {
-                LocalDateTime startTime = LocalDateTime.parse(startTimeStr);
-                return LocalDateTime.now().minusMinutes(5).isAfter(startTime);
-            }
-        } catch (Exception e) {
-            log.debug("작업 시작 시간 파싱 실패", e);
+            executor.execute(() -> {
+                try {
+                    inspect(job, runKey, request.get());
+                } catch (RuntimeException e) {
+                    log.error("Batch request failed: job={}, key={}", job, runKey, e);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            log.error("Batch dispatch executor is full: job={}, key={}", job, runKey);
         }
-        return false;
     }
 
-    /**
-     * 수동 배치 실행 (테스트용)
-     */
+    private Map<String, Object> inspect(String job, String runKey, ResponseEntity<Map<String, Object>> response) {
+        Map<String, Object> body = response.getBody();
+        if (!response.getStatusCode().is2xxSuccessful() || body == null || !Boolean.TRUE.equals(body.get("success"))) {
+            throw new IllegalStateException("Batch " + job + " was unsuccessful: HTTP " + response.getStatusCode().value());
+        }
+        log.info("Batch response: job={}, key={}, http={}, code={}, requestId={}, status={}", job, runKey,
+                response.getStatusCode().value(), body.get("code"), body.get("requestId"), body.get("status"));
+        return body;
+    }
+
     public String executeManualBatch(String jobType, Map<String, Object> parameters) {
         try {
             BatchExecuteRequest request = BatchExecuteRequest.builder()
@@ -169,18 +102,10 @@ public class ServerCloudService {
                     .parameters(parameters)
                     .requestTime(LocalDateTime.now())
                     .build();
-
-            var response = serverCloudClient.execute(request, "server-batch");
-
-            if (response.getStatusCode().is2xxSuccessful()) {
-                Map<String, Object> result = response.getBody();
-                return (String) result.get("requestId");
-            }
-
-        } catch (Exception e) {
-            log.error("수동 배치 실행 실패", e);
+            return (String) inspect(jobType, null, serverCloudClient.execute(request, SOURCE)).get("requestId");
+        } catch (RuntimeException e) {
+            log.error("Manual batch execution failed: job={}", jobType, e);
+            return null;
         }
-
-        return null;
     }
 }

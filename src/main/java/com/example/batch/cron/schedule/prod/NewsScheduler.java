@@ -23,6 +23,13 @@ public class NewsScheduler {
         }
     }
 
+    @Scheduled(cron = "45 */5 * * * *", zone = "Asia/Seoul")
+    public void insRssNewsJob() {
+        if (ServerTypeUtils.isProd()) {
+            serverCloudService.executeAsync(BatchExecuteRequest.insRssNewsJob());
+        }
+    }
+
     @Scheduled(cron = "10,30,50 * 8,9,11,13,17 * * *")
     public void sendNewsJob() throws Exception {
         // add parameters as needed

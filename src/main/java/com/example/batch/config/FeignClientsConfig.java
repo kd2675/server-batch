@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.concurrent.TimeUnit;
+import java.util.UUID;
 
 @Configuration
 @Slf4j
@@ -49,7 +50,7 @@ public class FeignClientsConfig {
     }
 
     private String generateRequestId() {
-        return "batch-" + System.currentTimeMillis();
+        return "batch-" + UUID.randomUUID();
     }
 
 }
