@@ -2,6 +2,8 @@ package com.example.batch.feign.service;
 
 import com.example.batch.feign.client.ServerCloudClient;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.example.core.request.BatchExecuteRequest;
 import org.example.core.request.BatchServiceRequest;
 import org.example.core.request.Priority;
@@ -20,6 +22,7 @@ import java.util.function.Supplier;
 @Service
 public class ServerCloudService {
     private static final String SOURCE = "server-batch";
+    private static final Logger BATCH_EVENTS = LoggerFactory.getLogger("second.operations.batch");
 
     private final ServerCloudClient serverCloudClient;
     private final Executor dispatchExecutor;
@@ -35,8 +38,7 @@ public class ServerCloudService {
 
     public void executeAsync(BatchExecuteRequest request) {
         if (request.getRunKey() == null && request.getRequestTime() != null) {
-            boolean newsCollection = "insNewsJob".equals(request.getJobType()) || "insRssNewsJob".equals(request.getJobType());
-            ChronoUnit precision = newsCollection ? ChronoUnit.MINUTES : ChronoUnit.SECONDS;
+            ChronoUnit precision = isNewsCollection(request.getJobType()) ? ChronoUnit.MINUTES : ChronoUnit.SECONDS;
             request.setRunKey(scheduleKey(request.getRequestTime(), precision));
         }
         submit(dispatchExecutor, request.getJobType(), request.getRunKey(),
@@ -68,17 +70,30 @@ public class ServerCloudService {
         return "cron:" + time.truncatedTo(precision);
     }
 
+    private boolean isNewsCollection(String job) {
+        return "insNewsJob".equals(job) || "insRssNewsJob".equals(job);
+    }
+
     private void submit(Executor executor, String job, String runKey,
                         Supplier<ResponseEntity<Map<String, Object>>> request) {
         try {
             executor.execute(() -> {
                 try {
                     inspect(job, runKey, request.get());
+                    if (isNewsCollection(job)) {
+                        BATCH_EVENTS.info("event=batch_dispatch job={} result=ACKNOWLEDGED", job);
+                    }
                 } catch (RuntimeException e) {
+                    if (isNewsCollection(job)) {
+                        BATCH_EVENTS.info("event=batch_dispatch job={} result=FAILED", job);
+                    }
                     log.error("Batch request failed: job={}, key={}", job, runKey, e);
                 }
             });
         } catch (RejectedExecutionException e) {
+            if (isNewsCollection(job)) {
+                BATCH_EVENTS.info("event=batch_dispatch job={} result=REJECTED", job);
+            }
             log.error("Batch dispatch executor is full: job={}, key={}", job, runKey);
         }
     }
