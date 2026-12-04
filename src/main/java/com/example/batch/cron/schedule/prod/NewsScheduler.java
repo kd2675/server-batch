@@ -23,7 +23,7 @@ public class NewsScheduler {
         }
     }
 
-    @Scheduled(cron = "45 */5 * * * *", zone = "Asia/Seoul")
+    @Scheduled(cron = "45 0,30 * * * *", zone = "Asia/Seoul")
     public void insRssNewsJob() {
         if (ServerTypeUtils.isProd()) {
             serverCloudService.executeAsync(BatchExecuteRequest.insRssNewsJob());
