@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.example.core.request.BatchExecuteRequest;
 import org.example.core.request.BatchServiceRequest;
 import org.example.core.request.Priority;
+import org.example.core.response.base.vo.Code;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -79,21 +80,18 @@ public class ServerCloudService {
         try {
             executor.execute(() -> {
                 try {
-                    inspect(job, runKey, request.get());
-                    if (isNewsCollection(job)) {
-                        BATCH_EVENTS.info("event=batch_dispatch job={} result=ACKNOWLEDGED", job);
-                    }
+                    Map<String, Object> response = inspect(job, runKey, request.get());
+                    boolean skipped = response.get("code") instanceof Number code
+                            && code.intValue() == Code.OK_SKIPPED.getCode();
+                    BATCH_EVENTS.info("event=batch_dispatch job={} result={}", job,
+                            skipped ? "SKIPPED" : "ACKNOWLEDGED");
                 } catch (RuntimeException e) {
-                    if (isNewsCollection(job)) {
-                        BATCH_EVENTS.info("event=batch_dispatch job={} result=FAILED", job);
-                    }
+                    BATCH_EVENTS.info("event=batch_dispatch job={} result=FAILED", job);
                     log.error("Batch request failed: job={}, key={}", job, runKey, e);
                 }
             });
         } catch (RejectedExecutionException e) {
-            if (isNewsCollection(job)) {
-                BATCH_EVENTS.info("event=batch_dispatch job={} result=REJECTED", job);
-            }
+            BATCH_EVENTS.info("event=batch_dispatch job={} result=REJECTED", job);
             log.error("Batch dispatch executor is full: job={}, key={}", job, runKey);
         }
     }
