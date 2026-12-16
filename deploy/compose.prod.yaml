@@ -17,6 +17,9 @@ services:
       - network_prod
     ports:
       - 10290:10290
+    env_file:
+      - path: ${SERVER_BATCH_ENV_FILE:-../.env}
+        format: raw
     environment:
       - TZ=Asia/Seoul
       - USE_PROFILE=prod

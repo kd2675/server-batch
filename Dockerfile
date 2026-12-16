@@ -16,7 +16,9 @@ COPY common-log/ /build/common-log/
 COPY server-batch/ /build/server-batch/
 
 # 빌드 (기존과 동일)
-RUN gradle :server-batch:clean :server-batch:build --no-daemon --parallel
+RUN gradle :server-batch:clean :server-batch:build --no-daemon --parallel && \
+    artifact="$(find /build/server-batch/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar' -print)" && \
+    test -f "$artifact" && cp "$artifact" /build/app.jar
 
 FROM eclipse-temurin:21-jdk-jammy
 WORKDIR /app
@@ -25,7 +27,7 @@ RUN apt-get update
 
 RUN apt-get install -y curl
 
-COPY --from=builder /build/server-batch/build/libs/*.jar ./app.jar
+COPY --from=builder /build/app.jar ./app.jar
 ENV	USE_PROFILE dev
 
 ENTRYPOINT ["java", "-Dspring.profiles.active=${USE_PROFILE}", "-jar", "/app/app.jar"]

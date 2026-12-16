@@ -1,5 +1,6 @@
 package com.example.batch.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import feign.Logger;
 import feign.Request;
 import feign.RequestInterceptor;
@@ -16,14 +17,15 @@ import java.util.UUID;
 @Slf4j
 public class FeignClientsConfig {
     @Bean
-    public RequestInterceptor serverCloudRequestInterceptor() {
+    public RequestInterceptor serverCloudRequestInterceptor(@Value("${CLOUD_AUTH_HEADER_VALUE}") String gatewayHeader) {
+        org.springframework.util.Assert.hasText(gatewayHeader, "CLOUD_AUTH_HEADER_VALUE is required");
         return requestTemplate -> {
             // 공통 헤더 추가
             requestTemplate.header("User-Agent", "server-batch/1.0");
             requestTemplate.header("X-Source", "server-batch");
             requestTemplate.header("X-Request-ID", generateRequestId());
             requestTemplate.header("Content-Type", "application/json");
-            requestTemplate.header("Auth-header", "cloud");
+            requestTemplate.header("Auth-header", gatewayHeader);
         };
     }
 
@@ -46,7 +48,7 @@ public class FeignClientsConfig {
 
     @Bean
     public Logger.Level serverCloudLoggerLevel() {
-        return Logger.Level.HEADERS; // 헤더 포함 로깅
+        return Logger.Level.BASIC; // 인증 헤더는 기록하지 않는다.
     }
 
     private String generateRequestId() {
