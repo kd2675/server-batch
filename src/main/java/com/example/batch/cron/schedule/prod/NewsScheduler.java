@@ -5,9 +5,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.core.request.BatchExecuteRequest;
 import org.example.core.request.BatchServiceRequest;
+import org.example.core.request.Priority;
 import org.example.core.utils.ServerTypeUtils;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -66,12 +71,20 @@ public class NewsScheduler {
         }
     }
 
-    @Scheduled(cron = "0 0/30 * * * *")
-    public void delNewsJob() throws Exception {
-        // add parameters as needed
+    @Scheduled(cron = "35 7,37 * * * *", zone = "Asia/Seoul")
+    public void delNewsJob() {
         if (ServerTypeUtils.isProd()) {
             serverCloudService.executeAsync(BatchExecuteRequest.delNewsJob());
         }
+    }
+
+    @Scheduled(cron = "35 3/10 * * * *", zone = "Asia/Seoul")
+    public void archiveNewsJob() {
+        if (!ServerTypeUtils.isProd()) return;
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+        serverCloudService.executeAsync(BatchExecuteRequest.builder()
+                .jobType("archiveNewsJob").source("server-batch").priority(Priority.MEDIUM)
+                .requestTime(now).runKey("cron:" + now.truncatedTo(ChronoUnit.MINUTES)).build());
     }
 
     @Scheduled(cron = "0 5,35 * * * *")
