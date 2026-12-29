@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 class HotdealSchedulerTest {
+    private static final String SEND_CRON = "0 2/10 7-22 * * *";
     @EnableScheduling
     static class LocalScheduling {}
 
@@ -26,20 +27,23 @@ class HotdealSchedulerTest {
         var collection = runner.withPropertyValues("hotdeal.schedule.enabled=true");
         collection.run(context -> assertThat(context.getBean(ScheduledAnnotationBeanPostProcessor.class)
                 .getScheduledTasks()).hasSize(2));
-        collection.withPropertyValues("hotdeal.schedule.send-cron=0 22,52 7-22 * * *",
+        collection.withPropertyValues("hotdeal.schedule.send-cron=" + SEND_CRON,
                 "hotdeal.schedule.remove-posts-cron=0 37 * * * *").run(context ->
                 assertThat(context.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks()).hasSize(4));
     }
 
     @Test
-    void sendsOnceAfterEachThreeDaytimeCollectionsAndCoversTheFinalOne() {
-        var send = CronExpression.parse("0 22,52 7-22 * * *");
-        var start = LocalDateTime.of(2026, 12, 29, 7, 22);
+    void sendsTwoMinutesAfterEveryCollectionWithDistinctRunKeysAndCoversTheFinalOne() throws Exception {
+        var collect = CronExpression.parse(HotdealScheduler.class.getMethod("insHotdeal").getAnnotation(Scheduled.class).cron());
+        var send = CronExpression.parse(SEND_CRON);
+        var start = LocalDateTime.of(2026, 12, 29, 7, 2);
         LocalDateTime previous = start.minusHours(1);
-        for (int i = 0; i < 32; i++) {
+        for (int i = 0; i < 96; i++) {
             var next = send.next(previous);
-            assertThat(next).isEqualTo(start.plusMinutes(i * 30L));
-            assertThat(HotdealScheduler.slot(next, 30)).isEqualTo(HotdealScheduler.slot(next.plusMinutes(7), 30));
+            assertThat(next).isEqualTo(start.plusMinutes(i * 10L)).isEqualTo(collect.next(previous).plusMinutes(2));
+            assertThat(HotdealScheduler.slot(next, HotdealScheduler.INTERVAL_MINUTES))
+                    .isEqualTo(HotdealScheduler.slot(next.plusMinutes(7), HotdealScheduler.INTERVAL_MINUTES))
+                    .isNotEqualTo(HotdealScheduler.slot(previous, HotdealScheduler.INTERVAL_MINUTES));
             previous = next;
         }
         assertThat(previous).isEqualTo("2026-12-29T22:52");
