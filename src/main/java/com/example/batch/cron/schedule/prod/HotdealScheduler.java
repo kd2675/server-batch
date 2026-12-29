@@ -2,57 +2,52 @@ package com.example.batch.cron.schedule.prod;
 
 import com.example.batch.feign.service.ServerCloudService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.example.core.request.BatchExecuteRequest;
 import org.example.core.utils.ServerTypeUtils;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalTime;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
-@Slf4j
 @RequiredArgsConstructor
 @Component
+@ConditionalOnProperty(name = "hotdeal.schedule.enabled", havingValue = "true")
 public class HotdealScheduler {
+    private static final String KST = "Asia/Seoul";
     private final ServerCloudService serverCloudService;
 
-//    @Scheduled(fixedRateString = "#{ T(java.util.concurrent.ThreadLocalRandom).current().nextInt(600000)+300000 }")
-    public void insHotdeal() throws Exception {
-        // 현재 시간 가져오기
-        LocalTime now = LocalTime.now();
-        LocalTime start = LocalTime.of(7, 0); // 07:00
-        LocalTime end = LocalTime.of(23, 0); // 23:00
-
-        // 현재 시간이 7시에서 23시 사이인지 확인
-        if (!now.isBefore(start) && !now.isAfter(end)) {
-            // add parameters as needed
-            if (ServerTypeUtils.isProd()) {
-                serverCloudService.executeAsync(BatchExecuteRequest.insHotdealJob());
-            }
-        }
+    @Scheduled(cron = "0 */10 7-22 * * *", zone = KST)
+    public void insHotdeal() {
+        dispatch(BatchExecuteRequest.insHotdealJob(), 10);
     }
 
-//    @Scheduled(cron = "0 0/5 8-23 * * *")
-    public void sendHotdeal() throws Exception {
-        // add parameters as needed
-        if (ServerTypeUtils.isProd()) {
-            serverCloudService.executeAsync(BatchExecuteRequest.sendHotdealJob());
-        }
+    @Scheduled(cron = "${hotdeal.schedule.send-cron:-}", zone = KST)
+    public void sendHotdeal() {
+        dispatch(BatchExecuteRequest.sendHotdealJob(), 1);
     }
 
-//    @Scheduled(cron = "0 0/30 * * * *")
-    public void delSentHotdealJob() throws Exception {
-        // add parameters as needed
-        if (ServerTypeUtils.isProd()) {
-            serverCloudService.executeAsync(BatchExecuteRequest.delSentHotdealJob());
-        }
+    @Scheduled(cron = "${hotdeal.schedule.remove-posts-cron:-}", zone = KST)
+    public void delSentHotdealJob() {
+        dispatch(BatchExecuteRequest.delSentHotdealJob(), 1);
     }
 
-//    @Scheduled(cron = "0 0 4 20 * *")
-    public void delHotdealJob() throws Exception {
-        // add parameters as needed
-        if (ServerTypeUtils.isProd()) {
-            serverCloudService.executeAsync(BatchExecuteRequest.delHotdealJob());
-        }
+    @Scheduled(cron = "0 15 4 * * *", zone = KST)
+    public void delHotdealJob() {
+        dispatch(BatchExecuteRequest.delHotdealJob(), 60);
+    }
+
+    private void dispatch(BatchExecuteRequest request, int minutes) {
+        if (!ServerTypeUtils.isProd()) return;
+        LocalDateTime now = LocalDateTime.now(ZoneId.of(KST));
+        request.setRequestTime(now);
+        request.setRunKey(slot(now, minutes));
+        serverCloudService.executeAsync(request);
+    }
+
+    static String slot(LocalDateTime now, int minutes) {
+        return "cron:" + now.truncatedTo(ChronoUnit.MINUTES).minusMinutes(now.getMinute() % minutes);
     }
 }

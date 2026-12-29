@@ -43,6 +43,12 @@ spring:
       repositories:
         enabled: false
 
+hotdeal:
+  schedule:
+    enabled: ${HOTDEAL_SCHEDULE_ENABLED:false}
+    send-cron: "${HOTDEAL_SEND_CRON:-}"
+    remove-posts-cron: "${HOTDEAL_REMOVE_POSTS_CRON:-}"
+
 management:
   endpoints:
     web:
