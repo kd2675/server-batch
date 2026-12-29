@@ -26,12 +26,12 @@ public class HotdealScheduler {
 
     @Scheduled(cron = "${hotdeal.schedule.send-cron:-}", zone = KST)
     public void sendHotdeal() {
-        dispatch(BatchExecuteRequest.sendHotdealJob(), 1);
+        dispatch(BatchExecuteRequest.sendHotdealJob(), 30);
     }
 
     @Scheduled(cron = "${hotdeal.schedule.remove-posts-cron:-}", zone = KST)
     public void delSentHotdealJob() {
-        dispatch(BatchExecuteRequest.delSentHotdealJob(), 1);
+        dispatch(BatchExecuteRequest.delSentHotdealJob(), 60);
     }
 
     @Scheduled(cron = "0 15 4 * * *", zone = KST)
