@@ -20,11 +20,15 @@ import java.time.temporal.ChronoUnit;
 public class NewsScheduler {
     private final ServerCloudService serverCloudService;
 
-    @Scheduled(cron = "10 * * * * *")
-    public void insNewsJob() throws Exception {
-        // add parameters as needed
+    @Scheduled(cron = "10 */5 6,7,18-22 * * *", zone = "Asia/Seoul")
+    @Scheduled(cron = "10 */2 8-17 * * *", zone = "Asia/Seoul")
+    public void insNewsJob() {
         if (ServerTypeUtils.isProd()) {
-            serverCloudService.executeAsync(BatchExecuteRequest.insNewsJob());
+            var now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+            var request = BatchExecuteRequest.insNewsJob();
+            request.setRequestTime(now);
+            request.setRunKey("cron:" + now.truncatedTo(ChronoUnit.MINUTES));
+            serverCloudService.executeAsync(request);
         }
     }
 
