@@ -17,10 +17,10 @@ import java.time.temporal.ChronoUnit;
 @ConditionalOnProperty(name = "hotdeal.schedule.enabled", havingValue = "true")
 public class HotdealScheduler {
     private static final String KST = "Asia/Seoul";
-    static final int INTERVAL_MINUTES = 10;
+    static final int INTERVAL_MINUTES = 5;
     private final ServerCloudService serverCloudService;
 
-    @Scheduled(cron = "0 */10 7-22 * * *", zone = KST)
+    @Scheduled(cron = "0 */5 7-22 * * *", zone = KST)
     public void insHotdeal() {
         dispatch(BatchExecuteRequest.insHotdealJob(), INTERVAL_MINUTES);
     }
@@ -32,7 +32,7 @@ public class HotdealScheduler {
 
     @Scheduled(cron = "${hotdeal.schedule.remove-posts-cron:-}", zone = KST)
     public void delSentHotdealJob() {
-        dispatch(BatchExecuteRequest.delSentHotdealJob(), 60);
+        dispatch(BatchExecuteRequest.delSentHotdealJob(), 15);
     }
 
     @Scheduled(cron = "0 15 4 * * *", zone = KST)
