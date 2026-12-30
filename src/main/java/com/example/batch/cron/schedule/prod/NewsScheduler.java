@@ -4,7 +4,6 @@ import com.example.batch.feign.service.ServerCloudService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.core.request.BatchExecuteRequest;
-import org.example.core.request.BatchServiceRequest;
 import org.example.core.request.Priority;
 import org.example.core.utils.ServerTypeUtils;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -89,13 +88,5 @@ public class NewsScheduler {
         serverCloudService.executeAsync(BatchExecuteRequest.builder()
                 .jobType("archiveNewsJob").source("server-batch").priority(Priority.MEDIUM)
                 .requestTime(now).runKey("cron:" + now.truncatedTo(ChronoUnit.MINUTES)).build());
-    }
-
-    @Scheduled(cron = "0 5,35 * * * *")
-    public void reset() {
-        // add parameters as needed
-        if (ServerTypeUtils.isProd()) {
-            serverCloudService.serviceAsync(BatchServiceRequest.reset());
-        }
     }
 }

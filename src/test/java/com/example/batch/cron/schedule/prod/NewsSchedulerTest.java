@@ -59,6 +59,21 @@ class NewsSchedulerTest {
     }
 
     @Test
+    void scheduledNewsTasksNeverRequestAChannelReset() throws Exception {
+        var cloud = mock(ServerCloudService.class);
+        var scheduler = new NewsScheduler(cloud);
+        try (var server = mockStatic(ServerTypeUtils.class)) {
+            server.when(ServerTypeUtils::isProd).thenReturn(true);
+            for (var task : NewsScheduler.class.getDeclaredMethods()) {
+                if (task.getAnnotationsByType(Scheduled.class).length > 0) {
+                    task.invoke(scheduler);
+                }
+            }
+            verify(cloud, never()).serviceAsync(argThat(request -> "reset".equals(request.getJobType())));
+        }
+    }
+
+    @Test
     void dispatchesSeparateJobsInProductionOnly() {
         var cloud = mock(ServerCloudService.class);
         var scheduler = new NewsScheduler(cloud);
